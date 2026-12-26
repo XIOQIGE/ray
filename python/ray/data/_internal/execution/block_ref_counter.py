@@ -25,6 +25,11 @@ class BlockRefCounter:
         ] = None,
     ):
         if add_object_out_of_scope_callback is None:
+            # The default callback path needs the core worker, which only
+            # exists after Ray is initialized. When lazy auto-init is disabled,
+            # raise Ray's usual "not connected" error instead of an
+            # AttributeError. Callers without Ray can pass a callback.
+            global_worker.check_connected()
             add_object_out_of_scope_callback = (
                 global_worker.core_worker.add_object_out_of_scope_callback  # pyrefly: ignore[missing-attribute]
             )

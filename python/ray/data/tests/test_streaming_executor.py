@@ -2938,6 +2938,24 @@ def test_executor_shutdown_skips_cluster_cleanup_when_ray_is_down(
     rows.close()
 
 
+def test_execute_dataset_after_shutdown_auto_initializes_ray(
+    ray_start_regular_shared, shutdown_only
+):
+    """Executing a Dataset after ray.shutdown() must auto-initialize Ray.
+
+    StreamingExecutor constructs a BlockRefCounter before any wrapped Ray API
+    call can auto-initialize Ray, and the counter's default path reads
+    global_worker.core_worker. Use an empty materialized Dataset so no blocks
+    tied to the old Ray session are needed after the new session starts.
+    """
+    ds = ray.data.from_items([])
+    ray.shutdown()
+    assert not ray.is_initialized()
+
+    assert ds.take_all() == []
+    assert ray.is_initialized()
+
+
 if __name__ == "__main__":
     import sys
 

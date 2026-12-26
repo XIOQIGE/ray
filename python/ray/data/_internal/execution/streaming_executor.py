@@ -7,6 +7,7 @@ import typing
 from typing import Dict, List, Optional, Tuple
 
 import ray
+from ray._private.auto_init_hook import auto_init_ray
 from ray.data._internal.actor_autoscaler import (
     create_actor_autoscaler,
 )
@@ -419,6 +420,11 @@ class StreamingExecutor(Executor, threading.Thread):
             self._lineage_tracker = LineageTracker()
             if self._external_consumer_tasks is not None:
                 _mark_external_consumer_producer(dag)
+        # Ray Data can be used without an explicit ray.init() call, including
+        # after ray.shutdown(). BlockRefCounter reads the core worker, which
+        # only exists after Ray connects, so run the lazy auto-init now rather
+        # than waiting for the first wrapped Ray API call.
+        auto_init_ray()
         self._block_ref_counter = (
             NoOpBlockRefCounter() if self._actor_only_backend else BlockRefCounter()
         )

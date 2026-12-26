@@ -8,6 +8,7 @@ from ray.data._internal.execution.block_ref_counter import (
     BlockRefCounter,
     NoOpBlockRefCounter,
 )
+from ray.exceptions import RaySystemError
 
 
 def _ref(uid: int) -> "ray.ObjectRef":
@@ -130,6 +131,14 @@ def test_no_op_counter_tracks_nothing():
     counter = NoOpBlockRefCounter()
     counter.on_block_produced(_ref(1), size_bytes=100, producer_id="op")
     assert counter.get_object_store_memory_usage("op") == 0
+
+
+def test_default_callback_requires_initialized_ray(monkeypatch):
+    from ray._private.worker import global_worker
+
+    monkeypatch.setattr(global_worker, "_is_connected", False)
+    with pytest.raises(RaySystemError, match="Ray has not been started yet"):
+        BlockRefCounter()
 
 
 if __name__ == "__main__":
