@@ -796,7 +796,13 @@ class ArrowBlockColumnAccessor(BlockColumnAccessor):
     def mean(self, *, ignore_nulls: bool, as_py: bool = True) -> Optional[U]:
         import pyarrow.compute as pac
 
-        res = pac.mean(self._column, skip_nulls=ignore_nulls)
+        column = self._column
+        if pyarrow.types.is_decimal(column.type):
+            # Arrow's mean of a decimal is rounded to the column's scale: the
+            # mean of 1 and 2 in decimal(10, 0) is 2, not 1.5. Std computes and
+            # reports float64, so take the mean in float64 too.
+            column = pac.cast(column, pyarrow.float64())
+        res = pac.mean(column, skip_nulls=ignore_nulls)
         return res.as_py() if as_py else res
 
     def sum_of_squared_diffs_from_mean(

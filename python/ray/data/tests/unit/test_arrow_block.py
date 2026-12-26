@@ -1,5 +1,6 @@
 import pickle
 import sys
+from decimal import Decimal
 from typing import Union
 
 import numpy as np
@@ -145,6 +146,23 @@ def test_sum_of_squared_diffs_from_mean_large_integers(dtype):
     result = accessor.sum_of_squared_diffs_from_mean(ignore_nulls=True)
 
     assert result == 8.0
+
+
+@pytest.mark.parametrize("dtype", [pa.decimal128(10, 0), pa.decimal128(38, 0)])
+def test_decimal_mean_and_sum_of_squared_diffs(dtype):
+    # Arrow rounds a decimal mean to the column's scale (mean(1, 2) == 2 in
+    # decimal(10, 0)), so both methods take the mean in float64.
+    column = pa.chunked_array([pa.array([Decimal(1), Decimal(2)], type=dtype)])
+    accessor = ArrowBlockColumnAccessor(column)
+
+    assert accessor.mean(ignore_nulls=True) == 1.5
+    assert accessor.sum_of_squared_diffs_from_mean(ignore_nulls=True) == 0.5
+
+
+def test_table_block_accessor_ssd_uses_provided_mean():
+    accessor = ArrowBlockAccessor(pa.table({"A": [1, 2]}))
+
+    assert accessor.sum_of_squared_diffs_from_mean("A", True, mean=0.0) == 5.0
 
 
 @pytest.mark.parametrize(

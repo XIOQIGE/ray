@@ -2,6 +2,7 @@ import math
 import random
 import sys
 import time
+from decimal import Decimal
 
 import numpy as np
 import pandas as pd
@@ -258,6 +259,36 @@ def test_std_integer_sum_overflow(
     )
     expected = np.std(values, ddof=1)
 
+    assert ds.std("A") == pytest.approx(expected)
+    assert ds.groupby("k").std("A").take_all() == [
+        {"k": 0, "std(A)": pytest.approx(expected)}
+    ]
+
+
+@pytest.mark.parametrize("dtype", [pa.decimal128(10, 0), pa.decimal128(38, 0)])
+@pytest.mark.parametrize(
+    "blocks",
+    [
+        pytest.param([[1, 2]], id="one_block"),
+        pytest.param([[1, 2], [3, 4]], id="two_blocks"),
+    ],
+)
+def test_std_decimal(ray_start_regular_shared_2_cpus, dtype, blocks):
+    # decimal(10, 0) makes Arrow round the mean, and decimal(38, 0) used to
+    # raise when std subtracted that mean; two blocks also exercise combine.
+    tables = [
+        pa.table(
+            {
+                "k": [0] * len(block),
+                "A": pa.array([Decimal(value) for value in block], type=dtype),
+            }
+        )
+        for block in blocks
+    ]
+    values = [value for block in blocks for value in block]
+    expected = np.std(values, ddof=1)
+
+    ds = ray.data.from_arrow(tables)
     assert ds.std("A") == pytest.approx(expected)
     assert ds.groupby("k").std("A").take_all() == [
         {"k": 0, "std(A)": pytest.approx(expected)}
